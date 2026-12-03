@@ -84,7 +84,7 @@ class BatchPipeline:
                 from core.xlsx_cells import apply_mapping_to_text
 
                 anonymized_text = apply_mapping_to_text(
-                    extraction.text, store.to_mapping_dict()
+                    anonymized_text, store.to_mapping_dict()
                 )
 
             doc = AnonymizedDocument(

@@ -237,12 +237,11 @@ class MainWindow(QMainWindow):
             self,
             "Выберите документ",
             "",
-            "Все поддерживаемые (*.txt *.md *.csv *.docx *.xlsx *.xlsm *.pdf *.png *.jpg *.jpeg);;"
+            "Все поддерживаемые (*.txt *.md *.csv *.docx *.xlsx *.xlsm *.pdf);;"
             "Текстовые (*.txt *.md *.csv);;"
             "Word (*.docx);;"
             "Excel (*.xlsx *.xlsm);;"
-            "PDF (*.pdf);;"
-            "Изображения (*.png *.jpg *.jpeg)",
+            "PDF (*.pdf)",
         )
         if not path:
             return

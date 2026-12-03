@@ -54,14 +54,14 @@ class TestPipelineSmoke:
         assert result.original_text.strip()
         assert result.anonymized_text.strip()
         assert isinstance(result.entities, list)
-        # каждый ключ mapping должен быть заменён в anonymized_text (span-replace)
+        # Исходная строка не остаётся в тексте. Её номер может не встретиться
+        # дословно: ячейка Excel иногда разрезана на несколько span'ов.
         for original, placeholder in result.mapping.items():
             if not original or original == placeholder:
                 continue
             assert original not in result.anonymized_text, (
                 f"{path.name}: mapping key still in text: {original!r} → {placeholder!r}"
             )
-            assert placeholder in result.anonymized_text or result.total_entities == 0
     def test_dogovor_redacts_contact_pii(self, pipeline: AnonymizationPipeline) -> None:
         path = TEST_DOCS / "Договор_поставки.docx"
         if not path.exists():

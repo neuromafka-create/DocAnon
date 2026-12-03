@@ -49,6 +49,26 @@ class TestXlsxExtractor:
         # empty sheet omitted
         assert "Пустой" not in result.text
 
+    def test_formula_literal_and_comment(self, tmp_path: Path) -> None:
+        from openpyxl.comments import Comment
+
+        path = tmp_path / "formula.xlsx"
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Лист"
+        ws["A1"] = '="Егорова Марина"'
+        ws["B1"] = "=C2"
+        ws["C1"] = "заголовок"
+        ws["C1"].comment = Comment("Позвоните Иванову", "автор")
+        wb.save(path)
+        wb.close()
+
+        result = extract_text(path)
+        assert "Егорова Марина" in result.text
+        assert "Позвоните Иванову" in result.text
+        assert "заголовок" in result.text
+        assert "=C2" not in result.text
+
     def test_real_test_docs(self) -> None:
         path = Path("test_docs/Клиенты.xlsx")
         if not path.exists():

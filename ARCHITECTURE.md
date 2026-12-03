@@ -29,7 +29,7 @@ ChatGPT для проверки договора = нарушение закон
 │  │                 │    │                            │  │
 │  │  pdfplumber     │    │  Layer 1: Regex + Validate │  │
 │  │  python-docx    │───▶│  (ИНН, СНИЛС, тел., пасп.)│  │
-│  │  Tesseract (OCR)│    │  Layer 2: GLiNER NER       │  │
+│  │  openpyxl       │    │  Layer 2: GLiNER NER       │  │
 │  │                 │    │  (ФИО, организации, локации)│  │
 │  └─────────────────┘    │                            │  │
 │                         │  Layer 3: pymorphy3 morpho  │  │
@@ -66,10 +66,9 @@ anonymizer/
 ├── extractors/
 │   ├── __init__.py
 │   ├── base.py                 # AbstractTextExtractor
-│   ├── pdf_extractor.py        # pdfplumber + Tesseract для сканов
+│   ├── pdf_extractor.py        # pdfplumber, текстовый слой
 │   ├── docx_extractor.py       # python-docx
-│   ├── txt_extractor.py        # plain text
-│   └── image_extractor.py      # Tesseract OCR
+│   └── txt_extractor.py        # plain text
 │
 ├── anonymizers/
 │   ├── __init__.py
@@ -107,7 +106,6 @@ anonymizer/
 | GUI | PySide6 | LGPL (бесплатно) |
 | PDF | pdfplumber | MIT |
 | DOCX | python-docx | MIT |
-| OCR (сканы) | Tesseract + pytesseract | Apache 2.0 |
 | NER | GLiNER (gliner_multi-v2.1) | MIT |
 | NER (запасной) | spaCy + ru_core_news_lg | MIT |
 | Морфология | pymorphy3 | MIT |
@@ -117,10 +115,10 @@ anonymizer/
 ## Алгоритм анонимизации
 
 ### Шаг 1: Извлечение текста
-- PDF → pdfplumber (текстовые) / PyMuPDF → Tesseract (сканы)
+- PDF → pdfplumber (только текстовый слой; скан без текста не читается)
 - DOCX → python-docx (параграфы + таблицы)
 - TXT → прямое чтение
-- Images → Tesseract OCR
+- Изображения не принимаются: OCR снят
 
 ### Шаг 2: Поиск персональных данных (многослойный)
 

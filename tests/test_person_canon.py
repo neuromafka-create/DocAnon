@@ -43,6 +43,40 @@ class TestMappingPersonC3:
         assert p1 != p2
         assert store.total_entities == 2
 
+    def test_different_ivanovs(self) -> None:
+        store = MappingStore()
+        ivan = store.register("Иванов Иван", "PERSON")
+        petr = store.register("Иванов Петр", "PERSON")
+        assert ivan != petr
+
+    def test_patronymic_is_not_the_same_person(self) -> None:
+        store = MappingStore()
+        given = store.register("Иванов Иван", "PERSON")
+        patronymic = store.register("Иванов Иванович", "PERSON")
+        assert given != patronymic
+
+    def test_longer_form_of_same_person_links(self) -> None:
+        store = MappingStore()
+        short = store.register("Иванов Иван", "PERSON")
+        full = store.register("Иванов Иван Иванович", "PERSON")
+        assert short == full
+
+    def test_bare_surname_does_not_merge_two_people(self) -> None:
+        store = MappingStore()
+        ivan = store.register("Иванов Иван", "PERSON")
+        petr = store.register("Иванов Петр", "PERSON")
+        bare = store.register("Иванов", "PERSON")
+        assert bare != ivan
+        assert bare != petr
+
+    def test_first_full_name_keeps_surname_second_stays_apart(self) -> None:
+        store = MappingStore()
+        bare = store.register("Иванов", "PERSON")
+        petr = store.register("Иванов Петр", "PERSON")
+        ivan = store.register("Иванов Иван", "PERSON")
+        assert bare == petr
+        assert ivan != petr
+
     def test_partial_full_fio_link(self) -> None:
         store = MappingStore()
         full = store.register("Егорова Марина Викторовна", "PERSON")

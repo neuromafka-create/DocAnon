@@ -9,6 +9,7 @@ from recognizers.driver_license import DriverLicenseRecognizer
 from recognizers.vehicle_plate import VehiclePlateRecognizer
 from recognizers.phone_recognizer import RuPhoneRecognizer
 from recognizers.bank_recognizer import RuAccountRecognizer, RuBikRecognizer
+from recognizers.imei_recognizer import ImeiRecognizer, luhn_ok
 
 
 class TestInnRecognizer:
@@ -123,6 +124,20 @@ class TestPipelineContract:
         assert "7707083893" not in result.anonymized_text
         assert "+7 495 123 45 67" not in result.anonymized_text
 
+    def test_same_type_values_stay_distinct(self) -> None:
+        from core.config import AnonymizerConfig
+        from core.pipeline import AnonymizationPipeline
+
+        text = "ИНН 7707083893, второй ИНН 500100732259"
+        result = AnonymizationPipeline(AnonymizerConfig()).process_text(text)
+        first = result.mapping["7707083893"]
+        second = result.mapping["500100732259"]
+        assert first != second
+        assert first in result.anonymized_text
+        assert second in result.anonymized_text
+        assert first.startswith("<RU_INN_")
+        assert second.startswith("<RU_INN_")
+
     def test_contract_inn_snils_email(self, contract_result) -> None:
         anon = contract_result.anonymized_text
         assert "7707083893" not in anon
@@ -163,3 +178,39 @@ class TestPipelineContract:
         assert "192.168.1.100" not in anon
         assert "55.7558, 37.6173" not in anon
         assert "-1001234567890" not in anon
+
+
+class TestImeiRecognizer:
+    # Известный валидный IMEI (контрольная цифра Луна).
+    IMEI = "490154203237518"
+
+    def setup_method(self) -> None:
+        self.r = ImeiRecognizer()
+
+    def test_luhn_known_and_random(self) -> None:
+        assert luhn_ok(self.IMEI) is True
+        assert luhn_ok("123456789012345") is False
+
+    def test_validate_and_analyze(self) -> None:
+        assert self.r.validate_result(self.IMEI) >= 0.9
+        assert self.r.validate_result("123456789012345") == 0.0
+        hits = self.r.analyze(
+            text=f"IMEI {self.IMEI}",
+            entities=["EME_IMEI"],
+        )
+        assert len(hits) == 1
+        assert hits[0].entity_type == "EME_IMEI"
+        assert hits[0].score > 0
+
+    def test_separators_and_glued_label(self) -> None:
+        spaced = "49 015420 323751 8"
+        assert self.r.validate_result(spaced) >= 0.9
+        hits = self.r.analyze(text=f"имей {spaced}", entities=["EME_IMEI"])
+        assert len(hits) == 1
+        bare = self.r.analyze(text=self.IMEI, entities=["EME_IMEI"])
+        assert len(bare) == 1
+
+    def test_sixteen_digits_and_random_rejected(self) -> None:
+        longer = self.IMEI + "9"
+        assert self.r.analyze(text=longer, entities=["EME_IMEI"]) == []
+        assert self.r.analyze(text="123456789012345", entities=["EME_IMEI"]) == []

@@ -34,6 +34,19 @@ if (-not $py) {
 }
 Write-Host "Python: $(python --version)"
 
+$pyproject = Get-Content (Join-Path $Root "pyproject.toml") -Raw
+if ($pyproject -match '(?m)^version = "([^"]+)"') {
+    $version = $Matches[1]
+} else {
+    throw "Не найдена version в pyproject.toml"
+}
+$issPath = Join-Path $Root "build\docanon.iss"
+$issText = Get-Content $issPath -Raw
+if ($issText -notmatch [regex]::Escape("#define MyAppVersion `"$version`"")) {
+    throw "build\docanon.iss: MyAppVersion должен совпадать с pyproject.toml ($version)"
+}
+Write-Host "Version: $version"
+
 # --- Clean ---
 if ($Clean) {
     Write-Host "Cleaning build/dist/__pycache__..." -ForegroundColor Yellow
@@ -71,7 +84,7 @@ if (-not (Test-Path (Join-Path $distApp "DocAnon.exe"))) {
 
 # Portable zip
 Write-Host "Creating portable ZIP..." -ForegroundColor Cyan
-$zipPath = Join-Path $Root "dist\DocAnon-portable-0.1.0.zip"
+$zipPath = Join-Path $Root "dist\DocAnon-portable-$version.zip"
 if (Test-Path $zipPath) {
     try { Remove-Item $zipPath -Force -ErrorAction Stop }
     catch { Start-Sleep -Seconds 2; Remove-Item $zipPath -Force -ErrorAction SilentlyContinue }
@@ -120,8 +133,8 @@ Write-Host @"
 
 === Done ===
 Portable folder : dist\DocAnon\
-Portable ZIP    : dist\DocAnon-portable-0.1.0.zip
-Installer (Inno): dist\installer\DocAnon-Setup-0.1.0.exe  (if Inno Setup installed)
+Portable ZIP    : dist\DocAnon-portable-$version.zip
+Installer (Inno): dist\installer\DocAnon-Setup-$version.exe  (if Inno Setup installed)
 
 Run portable:
   dist\DocAnon\DocAnon.exe

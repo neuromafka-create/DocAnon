@@ -44,7 +44,6 @@ hiddenimports = [
     "openpyxl",
     "docx",
     "pdfplumber",
-    "PIL",
     "cryptography",
     "PySide6",
 ]

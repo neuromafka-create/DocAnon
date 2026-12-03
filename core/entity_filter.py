@@ -66,6 +66,7 @@ CONTEXT_KEYWORDS: dict[str, tuple[str, ...]] = {
     ),
     "RU_OMS": ("омс", "полис"),
     "GPS_COORDS": ("gps", "координат", "широт", "долгот"),
+    "EME_IMEI": ("imei", "имей"),
 }
 
 # Анти-контекст: рядом эти слова → понижаем score

@@ -177,32 +177,20 @@ def enrich_dict_mapping_from_xlsx(
     mapping: dict[str, str],
     *,
     entities: list[Entity] | None = None,
+    person_canonical_mapping: bool = True,
 ) -> dict[str, str]:
-    """То же для single-file mapping (generic placeholders)."""
+    """Добирает ячейки в нумерованный mapping. Новые значения получают свой номер."""
     from core.mapping import MappingStore
 
-    store = MappingStore(person_canonical_mapping=True)
-    # seed from existing mapping — register with labels from placeholders
+    store = MappingStore(person_canonical_mapping=person_canonical_mapping)
     for original, ph in mapping.items():
         label = _label_from_placeholder(ph)
-        store.register(original, label)
+        store.register(original, label, placeholder=ph)
 
     enrich_store_from_xlsx(
         path, pipeline, store, entities=entities, source_file=path.name
     )
-
-    # merge: keep original placeholders where possible, add new surfaces
-    # with same style as single-file (Entity.placeholder) when new
-    from core.models import ENTITY_PLACEHOLDERS
-
-    out = dict(mapping)
-    for original, ph in store.to_mapping_dict().items():
-        if original in out:
-            continue
-        # new surface: use generic type placeholder for single-file consistency
-        label = _label_from_placeholder(ph)
-        out[original] = ENTITY_PLACEHOLDERS.get(label, ph)
-    return out
+    return store.to_mapping_dict()
 
 
 def _label_from_placeholder(ph: str) -> str:

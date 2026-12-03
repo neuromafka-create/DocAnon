@@ -6,7 +6,7 @@ from openpyxl import load_workbook
 from openpyxl.cell.cell import Cell, MergedCell
 
 from core.models import AnonymizedDocument
-from core.xlsx_cells import apply_mapping_to_cell_value
+from core.xlsx_cells import apply_mapping_to_cell_value, apply_mapping_to_text
 from exporters.base import Exporter
 
 XLSX_EXTENSIONS = {".xlsx", ".xlsm"}
@@ -15,7 +15,9 @@ XLSX_EXTENSIONS = {".xlsx", ".xlsm"}
 class XlsxExporter(Exporter):
     """Round-trip: пишет обезличенные значения обратно в ячейки .xlsx/.xlsm.
 
-    Структура книги, стили, формулы и merged-ячейки сохраняются.
+    Структура книги, стили и merged-ячейки сохраняются.
+    В формуле меняется только текст в кавычках; ссылки вроде ``=C2`` остаются.
+    Текст комментария к ячейке обезличивается так же, как значение.
     """
 
     def export(self, doc: AnonymizedDocument, output_path: Path) -> Path:
@@ -59,6 +61,13 @@ class XlsxExporter(Exporter):
                         cell.value = apply_mapping_to_cell_value(
                             cell.value, mapping
                         )
+                        comment = cell.comment
+                        if comment is not None and comment.text:
+                            new_comment = apply_mapping_to_text(
+                                comment.text, mapping
+                            )
+                            if new_comment != comment.text:
+                                comment.text = new_comment
             wb.save(str(output_path))
         finally:
             wb.close()

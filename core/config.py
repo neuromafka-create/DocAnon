@@ -81,7 +81,7 @@ class AnonymizerConfig:
     ner_enabled: bool = True
     # C2: pymorphy3 — поиск ФИО в других падежах после NER
     morpho_enabled: bool = True
-    # C3: один placeholder на канон ФИО (словоформы / partial) в batch
+    # C3: один placeholder на канон ФИО (словоформы / partial)
     person_canonical_mapping: bool = True
     # Глобальные fallback-пороги
     ner_confidence_threshold: float = 0.35

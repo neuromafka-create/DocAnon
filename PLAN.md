@@ -21,7 +21,7 @@
 | Задача | Статус |
 |--------|--------|
 | Ядро Presidio + spaCy `ru_core_news_lg` | ✅ |
-| Extractors: txt, docx, pdf, image | ✅ |
+| Extractors: txt, docx, pdf, xlsx | ✅ |
 | Кастомные РФ-recognizers (ИНН, СНИЛС, …) — базовая версия | ✅ |
 | MappingStore AES-GCM `.mapenc` + DeAnonymizer | ✅ |
 | GUI: один файл / пакет / восстановление + AI-клиент | ✅ |

@@ -32,6 +32,7 @@ from recognizers.geo_coords import GeoCoordsRecognizer
 from recognizers.phone_recognizer import RuPhoneRecognizer
 from recognizers.mac_recognizer import RuMacAddressRecognizer
 from recognizers.bank_recognizer import RuAccountRecognizer, RuBikRecognizer
+from recognizers.imei_recognizer import ImeiRecognizer
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,7 @@ def create_recognizers() -> list:
         RuMacAddressRecognizer(),
         RuAccountRecognizer(),
         RuBikRecognizer(),
+        ImeiRecognizer(),
     ]
 
 

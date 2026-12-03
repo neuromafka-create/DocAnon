@@ -44,6 +44,41 @@ class TestCellHelpers:
             == "Контакт: <PERSON_1>"
         )
 
+    def test_word_boundary_keeps_longer_token(self) -> None:
+        assert apply_mapping_to_text("Иванов", {"Иван": "<PERSON_1>"}) == "Иванов"
+        assert apply_mapping_to_text("Иван,", {"Иван": "<PERSON_1>"}) == "<PERSON_1>,"
+        assert (
+            apply_mapping_to_text("x7707083893y", {"7707083893": "<RU_INN_1>"})
+            == "x7707083893y"
+        )
+        assert (
+            apply_mapping_to_text("ИНН 7707083893.", {"7707083893": "<RU_INN_1>"})
+            == "ИНН <RU_INN_1>."
+        )
+
+    def test_formula_replaces_only_quoted_literal(self) -> None:
+        mapping = {"Егорова": "<PERSON_1>"}
+        assert (
+            apply_mapping_to_cell_value('="Егорова"', mapping)
+            == '="<PERSON_1>"'
+        )
+        assert apply_mapping_to_cell_value("=C2", {"C2": "<X>"}) == "=C2"
+        assert (
+            apply_mapping_to_cell_value(
+                '=CONCATENATE("код ", "Егорова")', mapping
+            )
+            == '=CONCATENATE("код ", "<PERSON_1>")'
+        )
+        quoted = '="сказал ""привет"""'
+        assert apply_mapping_to_cell_value(quoted, {"нет": "<X>"}) == quoted
+        assert (
+            apply_mapping_to_cell_value(
+                '="Иванов сказал ""привет"""',
+                {"Иванов": "<PERSON_1>"},
+            )
+            == '="<PERSON_1> сказал ""привет"""'
+        )
+
 
 class TestXlsxExporter:
     @pytest.fixture
@@ -130,3 +165,31 @@ class TestXlsxExporter:
         assert "7707083893" not in extracted.text
         assert "<PERSON_1>" in extracted.text
         assert "<RU_INN_1>" in extracted.text
+
+    def test_comment_and_formula_literal(self, tmp_path: Path) -> None:
+        from openpyxl.comments import Comment
+
+        path = tmp_path / "notes.xlsx"
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Лист"
+        ws["A1"] = '="Егорова"'
+        ws["B1"] = "=C2"
+        ws["C1"] = "заголовок"
+        ws["C1"].comment = Comment("Позвоните Иванову", "автор")
+        wb.save(path)
+        wb.close()
+
+        mapping = {"Егорова": "<PERSON_1>", "Иванову": "<PERSON_2>"}
+        out = tmp_path / "notes_anon.xlsx"
+        XlsxExporter().export_workbook(path, mapping, out)
+
+        loaded = load_workbook(out, data_only=False)
+        sheet = loaded["Лист"]
+        assert sheet["A1"].value == '="<PERSON_1>"'
+        assert sheet["B1"].value == "=C2"
+        assert sheet["C1"].value == "заголовок"
+        assert sheet["C1"].comment is not None
+        assert "Иванову" not in sheet["C1"].comment.text
+        assert "<PERSON_2>" in sheet["C1"].comment.text
+        loaded.close()

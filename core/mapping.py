@@ -13,6 +13,11 @@ from cryptography.hazmat.primitives import hashes
 from core.person_canon import person_canonical, surname_key
 
 
+def _token_prefix(shorter: str, longer: str) -> bool:
+    """``shorter`` — целое число токенов в начале ``longer``."""
+    return longer.startswith(shorter + " ")
+
+
 @dataclass
 class EntityRecord:
     original: str
@@ -50,17 +55,49 @@ class MappingStore:
         # placeholder → primary surface (для reverse / de-anon)
         self._primary: dict[str, str] = {}
 
-    def register(self, original: str, label: str, source_file: str = "") -> str:
+    def register(
+        self,
+        original: str,
+        label: str,
+        source_file: str = "",
+        placeholder: str | None = None,
+    ) -> str:
         if original in self._entities:
             rec = self._entities[original]
             if source_file and source_file not in rec.files:
                 rec.files.append(source_file)
             return rec.placeholder
 
+        # Уже выданный номер (обогащение mapping) не пересчитывать.
+        if placeholder is not None:
+            self._note_assigned_placeholder(placeholder)
+            assigned = self._register_new(
+                original,
+                label,
+                source_file,
+                placeholder=placeholder,
+            )
+            if label == "PERSON" and self.person_canonical_mapping:
+                canon = person_canonical(original)
+                sur = surname_key(canon)
+                self._person_canon[canon] = assigned
+                if sur:
+                    self._person_surname.setdefault(sur, assigned)
+            return assigned
+
         if label == "PERSON" and self.person_canonical_mapping:
             return self._register_person(original, source_file)
 
         return self._register_new(original, label, source_file)
+
+    def _note_assigned_placeholder(self, placeholder: str) -> None:
+        inner = placeholder.strip("<>")
+        number = inner.rsplit("_", 1)[-1]
+        if "_" not in inner or not number.isdigit():
+            return
+        label = inner.rsplit("_", 1)[0]
+        current = self._counters.get(label, 0)
+        self._counters[label] = max(current, int(number))
 
     def _register_new(
         self,
@@ -95,7 +132,7 @@ class MappingStore:
         canon = person_canonical(original)
         sur = surname_key(canon)
 
-        placeholder = self._resolve_person_placeholder(canon, sur)
+        placeholder = self._resolve_person_placeholder(canon)
 
         if placeholder is None:
             placeholder = self._register_new(
@@ -140,27 +177,41 @@ class MappingStore:
         self._maybe_upgrade_primary(placeholder, original)
         return placeholder
 
-    def _resolve_person_placeholder(self, canon: str, sur: str) -> str | None:
-        if canon in self._person_canon:
-            return self._person_canon[canon]
+    def _resolve_person_placeholder(self, canon: str) -> str | None:
+        """Тот же человек: точный канон или одна цепочка токен-префиксов.
 
-        # partial: полное ФИО vs уже известная фамилия
-        parts = canon.split()
-        if len(parts) >= 2 and sur in self._person_surname:
-            return self._person_surname[sur]
+        «Иванов» ↔ «Иванов Иван» ↔ «Иванов Иван Иванович».
+        «Иванов Иван» и «Иванов Петр» не склеиваются: ни одно ФИО
+        не является префиксом другого. Голая фамилия цепляется только
+        к одной такой цепочке. Короткий ключ, под которым уже есть
+        другая ветка, новую ветку не затягивает.
+        """
+        exact = self._person_canon.get(canon)
+        if exact is not None:
+            return exact
 
-        # partial: только фамилия, а уже есть полное ФИО с этой фамилией
-        if len(parts) == 1 and sur in self._person_surname:
-            return self._person_surname[sur]
+        related: list[tuple[str, str]] = []
+        for key, placeholder in self._person_canon.items():
+            if _token_prefix(key, canon) or _token_prefix(canon, key):
+                related.append((key, placeholder))
+        if not related:
+            return None
 
-        # полное канон-совпадение по префиксу: «иванов иван» vs «иванов иван иванович»
-        for key, ph in self._person_canon.items():
-            if key == canon:
-                return ph
-            if key.startswith(canon + " ") or canon.startswith(key + " "):
-                return ph
+        placeholders = {placeholder for _, placeholder in related}
+        if len(placeholders) != 1:
+            return None
 
-        return None
+        for key, _placeholder in related:
+            if not _token_prefix(key, canon):
+                continue
+            for other in self._person_canon:
+                if other == key:
+                    continue
+                if _token_prefix(key, other) and not (
+                    _token_prefix(other, canon) or _token_prefix(canon, other)
+                ):
+                    return None
+        return next(iter(placeholders))
 
     def _maybe_upgrade_primary(self, placeholder: str, surface: str) -> None:
         """Primary для de-anon: более полное ФИО (больше токенов).
@@ -187,8 +238,7 @@ class MappingStore:
         # C3: попытка по канону без предварительного register
         if self.person_canonical_mapping:
             canon = person_canonical(original)
-            sur = surname_key(canon)
-            return self._resolve_person_placeholder(canon, sur)
+            return self._resolve_person_placeholder(canon)
         return None
 
     def get_original(self, placeholder: str) -> str | None:

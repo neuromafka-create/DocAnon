@@ -1,4 +1,4 @@
-# DocAnon — локальный анонимизатор документов
+# DocAnon 0.2.0 — локальный анонимизатор документов
 
 Обезличивание персональных данных (ПДн) **на вашем ПК** перед отправкой текста во внешние AI-сервисы.  
 Детекция: **regex + чексуммы + spaCy NER + pymorphy3** (без локальных LLM для поиска ПДн).
@@ -12,7 +12,6 @@
 | ОС | Windows / Linux / macOS |
 | Python | **3.10+** (проверено на 3.11, 3.12) |
 | spaCy-модель | `ru_core_news_lg` (~500+ MB, скачивается отдельно) |
-| Tesseract OCR | **опционально** — только для сканов PDF и изображений |
 | GUI | PySide6 (идёт из зависимостей) |
 
 ---
@@ -67,12 +66,7 @@ python -m spacy download ru_core_news_lg
 python -c "import spacy; spacy.load('ru_core_news_lg'); print('spaCy OK')"
 ```
 
-### Tesseract (опционально, OCR)
-
-1. Установите [Tesseract](https://github.com/tesseract-ocr/tesseract) с языковым пакетом **rus**.
-2. Убедитесь, что `tesseract` есть в `PATH`, либо настройте путь в системе.
-
-Нужен только для **сканов PDF** и **картинок** (PNG/JPG). Текстовые PDF, DOCX, XLSX, TXT работают без Tesseract.
+Сканы PDF и изображения пока не распознаются. Текстовые PDF, DOCX, XLSX и TXT от этого не зависят.
 
 ---
 
@@ -109,7 +103,7 @@ python main.py путь\к\файлу.xlsx .\my_output
 Что появится в каталоге вывода:
 
 - `*_anonymized.txt` — обезличенный текст  
-- `*_report.json` — сущности и mapping  
+- `*_report.json` — статистика и обезличенный текст, без исходных значений  
 - `*_anonymized.xlsx` — если вход был Excel (round-trip по ячейкам)
 
 Примеры на тестовых данных:
@@ -137,7 +131,8 @@ result = pipeline.process_file(Path("docs/contract.docx"))
 
 print(result.anonymized_text)
 print(result.stats)
-print(result.mapping)
+# result.mapping держит исходные значения в памяти для round-trip.
+# В JSON-отчёт они не пишутся. Обратимая копия — пакет и .mapenc.
 ```
 
 Пакетная обработка с единым mapping:
@@ -182,7 +177,7 @@ python -m pytest tests/test_smoke_docs.py -v
 | `.docx` | ✅ | DOCX (round-trip) / TXT |
 | `.xlsx`, `.xlsm` | ✅ | XLSX (round-trip) / TXT |
 | `.pdf` (текст) | ✅ pdfplumber | TXT |
-| `.pdf` (скан), изображения | ✅ Tesseract | TXT |
+| `.pdf` (скан), изображения | нет | — |
 
 ---
 
@@ -204,14 +199,9 @@ pip install --upgrade PySide6
 
 На сервере без дисплея GUI не нужен — используйте CLI.
 
-### OCR не видит текст на скане
+### Скан PDF или картинка
 
-- Установлен ли Tesseract и язык `rus`?
-- В PATH ли бинарник `tesseract`?
-
-```powershell
-tesseract --version
-```
+Распознавание снято. Нужен файл с текстовым слоем: TXT, DOCX, XLSX или текстовый PDF.
 
 ### Медленный первый запуск
 
@@ -233,7 +223,7 @@ anonymizer/
 ├── main.py              # CLI + GUI entry
 ├── requirements.txt
 ├── core/                # pipeline, NER, morpho, mapping, metrics
-├── extractors/          # txt, docx, xlsx, pdf, image
+├── extractors/          # txt, docx, xlsx, pdf
 ├── recognizers/         # ИНН, СНИЛС, паспорт, телефон, …
 ├── exporters/           # txt, docx, xlsx, json
 ├── gui/                 # PySide6
@@ -302,8 +292,8 @@ cd c:\Projects\anonymizer
 | Артефакт | Путь |
 |----------|------|
 | Portable (запуск без установки) | `dist\DocAnon\DocAnon.exe` |
-| ZIP portable | `dist\DocAnon-portable-0.1.0.zip` (~100–200 MB) |
-| Установщик Inno Setup | `dist\installer\DocAnon-Setup-0.1.0.exe` |
+| ZIP portable | `dist\DocAnon-portable-0.2.0.zip` (~850 MB) |
+| Установщик Inno Setup | `dist\installer\DocAnon-Setup-0.2.0.exe` (~320 MB) |
 
 ### Установка без Inno Setup
 
@@ -331,6 +321,5 @@ cd c:\Projects\anonymizer
 ### Замечания
 
 - Установщик **не требует прав администратора**, ставится в профиль пользователя.  
-- **Tesseract OCR** в сборку не входит — для сканов ставьте отдельно.  
 - Первая сборка долгая (5–15+ минут), папка `dist\DocAnon` ~1.5 GB.  
 - Размер большой из‑за `ru_core_news_lg` — это нормально для offline NLP.

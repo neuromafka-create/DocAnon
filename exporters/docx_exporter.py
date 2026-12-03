@@ -5,38 +5,63 @@ import re
 from pathlib import Path
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
+from core.docx_walk import (
+    header_footer_parts,
+    iter_note_paragraphs,
+    iter_txbx_paragraphs,
+)
 from core.models import AnonymizedDocument
 from core.xlsx_cells import apply_mapping_to_text
 from exporters.base import Exporter
 
+_GRAPHIC_TAGS = (qn("w:drawing"), qn("w:pict"), qn("w:object"))
+
 logger = logging.getLogger(__name__)
 
 
+def _run_has_graphic(run) -> bool:
+    return any(el.tag in _GRAPHIC_TAGS for el in run._r.iter())
+
+
+def _strip_run_text(run) -> None:
+    """Убрать ``w:t``, не трогая рисунок и надпись в том же run."""
+    element = run._r
+    for child in list(element):
+        if child.tag == qn("w:t"):
+            element.remove(child)
+
+
 def _set_paragraph_text_keep_style(paragraph: Paragraph, new_text: str) -> None:
-    """Заменить текст параграфа, сохранив стиль первого run (грубо)."""
+    """Заменить текст параграфа, сохранив стиль первого run (грубо).
+
+    Run с рисунком или надписью не очищается целиком: иначе пропадёт
+    текстовый блок, вложенный в этот абзац.
+    """
     if paragraph.text == new_text:
         return
 
-    # сохранить formatting первого run
-    style_run = None
-    if paragraph.runs:
-        style_run = paragraph.runs[0]
-
-    # очистить runs
-    for run in paragraph.runs:
-        run.text = ""
-
-    if not paragraph.runs:
-        run = paragraph.add_run(new_text)
+    runs = list(paragraph.runs)
+    if not runs:
+        paragraph.add_run(new_text)
         return
 
-    # первый run — весь новый текст
-    paragraph.runs[0].text = new_text
-    if style_run is not None and paragraph.runs[0] is not style_run:
-        # already first
-        pass
+    text_runs = []
+    for run in runs:
+        if _run_has_graphic(run):
+            _strip_run_text(run)
+        else:
+            text_runs.append(run)
+
+    if not text_runs:
+        paragraph.add_run(new_text)
+        return
+
+    for run in text_runs:
+        run.text = ""
+    text_runs[0].text = new_text
 
 
 def _replace_in_paragraph(paragraph: Paragraph, mapping: dict[str, str]) -> bool:
@@ -50,37 +75,35 @@ def _replace_in_paragraph(paragraph: Paragraph, mapping: dict[str, str]) -> bool
     return True
 
 
+def _iter_table_paragraphs(table):
+    for row in table.rows:
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                yield paragraph
+
+
 def _iter_all_paragraphs(document: Document):
     for p in document.paragraphs:
         yield p
     for table in document.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for p in cell.paragraphs:
-                    yield p
-    # headers / footers
+        yield from _iter_table_paragraphs(table)
     for section in document.sections:
-        for p in section.header.paragraphs:
-            yield p
-        for p in section.footer.paragraphs:
-            yield p
-        for table in section.header.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    for p in cell.paragraphs:
-                        yield p
-        for table in section.footer.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    for p in cell.paragraphs:
-                        yield p
+        for story in header_footer_parts(section):
+            for p in story.paragraphs:
+                yield p
+            for table in story.tables:
+                yield from _iter_table_paragraphs(table)
+            yield from iter_txbx_paragraphs(story._element, story)
+    yield from iter_txbx_paragraphs(document.element, document)
+    yield from iter_note_paragraphs(document)
 
 
 class DocxExporter(Exporter):
     """D4: экспорт DOCX.
 
     - если есть исходный ``.docx`` (source_path) — round-trip с заменой
-      в параграфах/таблицах (стиль абзаца и первый run сохраняются);
+      в абзацах, таблицах, колонтитулах, сносках и текстовых блоках
+      (стиль абзаца и первый run сохраняются);
     - иначе — новый документ из обезличенного текста.
     """
 

@@ -5,7 +5,7 @@
 ; iscc build\docanon.iss
 
 #define MyAppName "DocAnon"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "DocAnon"
 #define MyAppURL "https://github.com/"
 #define MyAppExeName "DocAnon.exe"

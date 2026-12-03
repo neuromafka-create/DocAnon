@@ -5,7 +5,7 @@ from pathlib import Path
 
 from core.analyze import analyze_text
 from core.config import AnonymizerConfig
-from core.engine import build_analyzer, build_anonymizer, get_operators
+from core.engine import build_analyzer
 from core.mapping import MappingStore
 from core.models import AnonymizedDocument, Entity
 from extractors import extract_text
@@ -39,8 +39,6 @@ class AnonymizationPipeline:
     def __init__(self, config: AnonymizerConfig | None = None) -> None:
         self.config = config or AnonymizerConfig()
         self._analyzer = build_analyzer(self.config)
-        self._anonymizer = build_anonymizer()
-        self._operators = get_operators(self.config)
 
     def process_file(self, file_path: Path) -> AnonymizedDocument:
         logger.info("Извлечение текста из %s...", file_path.name)
@@ -59,12 +57,13 @@ class AnonymizationPipeline:
                 self,
                 doc.mapping,
                 entities=doc.entities,
+                person_canonical_mapping=self.config.person_canonical_mapping,
             )
             # пересобрать anonymized_text с учётом новых ключей (substring)
             from core.xlsx_cells import apply_mapping_to_text
 
             doc.anonymized_text = apply_mapping_to_text(
-                doc.original_text, doc.mapping
+                doc.anonymized_text, doc.mapping
             )
         return doc
 
@@ -79,8 +78,9 @@ class AnonymizationPipeline:
         entities = self.analyze(text)
         logger.info("Найдено сущностей: %d", len(entities))
 
-        anonymized_text = self.anonymize(text, entities)
-        mapping = self.build_mapping(text, entities)
+        anonymized_text, mapping = self._replace_numbered(
+            text, entities, source_file=source_file
+        )
 
         return AnonymizedDocument(
             original_text=text,
@@ -95,25 +95,24 @@ class AnonymizationPipeline:
         """Публичный analyze — общий с batch."""
         return analyze_text(self._analyzer, text, self.config)
 
-    def anonymize(self, text: str, entities: list[Entity]) -> str:
-        """Single-file: generic placeholders ``<PERSON>``, ``<INN>``…"""
-        from presidio_analyzer import RecognizerResult
-
-        presidio_results = [
-            RecognizerResult(
-                entity_type=e.label,
-                start=e.start,
-                end=e.end,
-                score=e.confidence,
-            )
-            for e in entities
-        ]
-        result = self._anonymizer.anonymize(
-            text=text,
-            analyzer_results=presidio_results,
-            operators=self._operators,
+    def _replace_numbered(
+        self,
+        text: str,
+        entities: list[Entity],
+        source_file: str = "",
+    ) -> tuple[str, dict[str, str]]:
+        """Разные значения одного типа получают разные ``<LABEL_N>``."""
+        store = MappingStore(
+            person_canonical_mapping=self.config.person_canonical_mapping,
         )
-        return result.text
+        self.register_entities(text, entities, store, source_file=source_file)
+        anonymized = self.anonymize_with_store(text, entities, store)
+        return anonymized, store.to_mapping_dict()
+
+    def anonymize(self, text: str, entities: list[Entity]) -> str:
+        """Нумерованные плейсхолдеры, отдельные для разных значений."""
+        anonymized, _mapping = self._replace_numbered(text, entities)
+        return anonymized
 
     def anonymize_with_store(
         self,
@@ -121,7 +120,7 @@ class AnonymizationPipeline:
         entities: list[Entity],
         store: MappingStore,
     ) -> str:
-        """Batch: numbered placeholders из MappingStore."""
+        """Нумерованные плейсхолдеры из уже заполненного MappingStore."""
 
         def placeholder_for(original: str, label: str) -> str:
             ph = store.get_placeholder(original)
@@ -131,13 +130,9 @@ class AnonymizationPipeline:
 
         return apply_placeholders(text, entities, placeholder_for)
 
-    @staticmethod
-    def build_mapping(text: str, entities: list[Entity]) -> dict[str, str]:
-        mapping: dict[str, str] = {}
-        for entity in entities:
-            original = text[entity.start : entity.end]
-            if original not in mapping:
-                mapping[original] = entity.placeholder
+    def build_mapping(self, text: str, entities: list[Entity]) -> dict[str, str]:
+        """original → ``<LABEL_N>``. Разные строки одного типа не схлопываются."""
+        _anonymized, mapping = self._replace_numbered(text, entities)
         return mapping
 
     def register_entities(

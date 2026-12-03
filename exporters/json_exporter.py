@@ -14,13 +14,12 @@ class JsonExporter(Exporter):
         entities_data = []
         for e in doc.entities:
             entities_data.append({
-                "text": e.text,
                 "label": e.label,
                 "label_ru": e.label_ru,
                 "start": e.start,
                 "end": e.end,
                 "confidence": round(e.confidence, 3),
-                "placeholder": e.placeholder,
+                "placeholder": doc.mapping.get(e.text, e.placeholder),
             })
 
         stats = {}
@@ -32,7 +31,6 @@ class JsonExporter(Exporter):
             "source_file": doc.source_file,
             "total_entities": doc.total_entities,
             "stats": stats,
-            "mapping": doc.mapping,
             "entities": entities_data,
             "anonymized_text": doc.anonymized_text,
         }
