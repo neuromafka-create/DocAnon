@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -46,22 +47,51 @@ def _resource_root() -> Path | None:
     return None
 
 
+def _spacy_data_dir(package_dir: Path) -> Path | None:
+    """Каталог с config.cfg.
+
+    Пакет spaCy хранит веса во вложенном ``lang_name-version``, а не рядом с
+    ``__init__.py``. Путь к корню пакета spaCy читает как пустую модель.
+    """
+    if not package_dir.is_dir():
+        return None
+    if (package_dir / "config.cfg").is_file():
+        return package_dir
+    meta_path = package_dir / "meta.json"
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            nested = package_dir / f"{meta['lang']}_{meta['name']}-{meta['version']}"
+        except (OSError, ValueError, KeyError):
+            nested = None
+        if nested is not None and (nested / "config.cfg").is_file():
+            return nested
+    try:
+        children = list(package_dir.iterdir())
+    except OSError:
+        return None
+    for child in children:
+        if child.is_dir() and (child / "config.cfg").is_file():
+            return child
+    return None
+
+
 def resolve_spacy_model() -> str:
     """Имя или путь к spaCy-модели (поддержка frozen exe)."""
-    # 1) Явный env
+    candidates: list[Path] = []
     env = os.environ.get("DOCANON_SPACY_MODEL")
     if env:
-        return env
+        candidates.append(Path(env))
 
     root = _resource_root()
     if root is not None:
-        bundled = root / "ru_core_news_lg"
-        if bundled.is_dir():
-            return str(bundled)
-        # иногда кладут в spacy/data
-        alt = root / "spacy" / "data" / "ru_core_news_lg"
-        if alt.is_dir():
-            return str(alt)
+        candidates.append(root / "ru_core_news_lg")
+        candidates.append(root / "spacy" / "data" / "ru_core_news_lg")
+
+    for candidate in candidates:
+        data_dir = _spacy_data_dir(candidate)
+        if data_dir is not None:
+            return str(data_dir)
 
     return SPACY_MODEL
 

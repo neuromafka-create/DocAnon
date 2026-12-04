@@ -1,4 +1,4 @@
-# DocAnon 0.2.0 — локальный анонимизатор документов
+# DocAnon 0.3.0 — локальный анонимизатор документов
 
 Обезличивание персональных данных (ПДн) **на вашем ПК** перед отправкой текста во внешние AI-сервисы.  
 Детекция: **regex + чексуммы + spaCy NER + pymorphy3** (без локальных LLM для поиска ПДн).
@@ -66,7 +66,7 @@ python -m spacy download ru_core_news_lg
 python -c "import spacy; spacy.load('ru_core_news_lg'); print('spaCy OK')"
 ```
 
-Сканы PDF и изображения пока не распознаются. Текстовые PDF, DOCX, XLSX и TXT от этого не зависят.
+Сканы и картинки читает локальный RapidOCR (детектор PP-OCRv5, распознавание `eslav`: русский, украинский, белорусский, английский). Текстовый слой PDF по-прежнему берёт pdfplumber и в OCR не уходит. Первый скан скачивает модели в кэш RapidOCR, дальше сеть не нужна.
 
 ---
 
@@ -86,8 +86,8 @@ python main.py --gui
 
 | Вкладка | Назначение |
 |---------|------------|
-| **Один файл** | загрузка, preview с подсветкой, экспорт TXT/DOCX/XLSX/JSON |
-| **Пакетная обработка** | несколько файлов, общий mapping, `.mapenc` |
+| **Один файл** | загрузка, preview с подсветкой. Обезличенный файл сразу пишется в папку над вкладками. Кнопки TXT/DOCX/XLSX/JSON — дополнительная копия |
+| **Пакетная обработка** | несколько файлов в ту же папку, общий mapping, `.mapenc` |
 | **Восстановить** | de-anon по `.mapenc` + отправка обезличенного текста в AI |
 | **Настройки** | типы сущностей, NER, pymorphy3, порог |
 
@@ -177,7 +177,8 @@ python -m pytest tests/test_smoke_docs.py -v
 | `.docx` | ✅ | DOCX (round-trip) / TXT |
 | `.xlsx`, `.xlsm` | ✅ | XLSX (round-trip) / TXT |
 | `.pdf` (текст) | ✅ pdfplumber | TXT |
-| `.pdf` (скан), изображения | нет | — |
+| `.pdf` (скан) | ✅ RapidOCR eslav, если текстового слоя нет | TXT |
+| `.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.bmp`, `.gif` | ✅ RapidOCR eslav | TXT |
 
 ---
 
@@ -292,8 +293,8 @@ cd c:\Projects\anonymizer
 | Артефакт | Путь |
 |----------|------|
 | Portable (запуск без установки) | `dist\DocAnon\DocAnon.exe` |
-| ZIP portable | `dist\DocAnon-portable-0.2.0.zip` (~850 MB) |
-| Установщик Inno Setup | `dist\installer\DocAnon-Setup-0.2.0.exe` (~320 MB) |
+| ZIP portable | `dist\DocAnon-portable-0.3.0.zip` (только локальная сборка) |
+| Установщик Inno Setup | `dist\installer\DocAnon-Setup-0.3.0.exe` (~400 МБ) |
 
 ### Установка без Inno Setup
 

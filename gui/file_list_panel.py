@@ -19,11 +19,9 @@ SUPPORTED_EXTENSIONS = (
     "*.txt *.md *.csv "
     "*.docx "
     "*.xlsx *.xlsm "
-    "*.pdf"
+    "*.pdf "
+    "*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.gif"
 )
-
-# Бывшие входы Tesseract. В диалоге их нет; drop тоже не принимает.
-_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif"}
 
 
 class FileListPanel(QWidget):
@@ -97,14 +95,13 @@ class FileListPanel(QWidget):
             f"Все поддерживаемые ({SUPPORTED_EXTENSIONS});;"
             "Текстовые (*.txt *.md *.csv);;"
             "Word (*.docx);;"
-            "PDF (*.pdf)",
+            "PDF (*.pdf);;"
+            "Изображения (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.gif)",
         )
         for path_str in paths:
             self._add_file(Path(path_str))
 
     def _add_file(self, path: Path) -> None:
-        if path.suffix.lower() in _IMAGE_SUFFIXES:
-            return
         for i in range(self._file_list.count()):
             item = self._file_list.item(i)
             if item and item.data(Qt.ItemDataRole.UserRole) == str(path):

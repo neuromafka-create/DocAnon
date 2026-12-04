@@ -6,6 +6,7 @@ from core.models import ExtractionResult
 from extractors.base import TextExtractor
 from extractors.txt_extractor import TxtExtractor
 from extractors.docx_extractor import DocxExtractor
+from extractors.image_extractor import ImageExtractor
 from extractors.pdf_extractor import PdfExtractor
 from extractors.xlsx_extractor import XlsxExtractor
 
@@ -14,6 +15,7 @@ _EXTRACTORS: list[TextExtractor] = [
     DocxExtractor(),
     PdfExtractor(),
     XlsxExtractor(),
+    ImageExtractor(),
 ]
 
 

@@ -3,8 +3,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import Qt, QSettings, QThread, Signal
+from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -32,8 +32,18 @@ from exporters.txt_exporter import TxtExporter
 from exporters.xlsx_exporter import XLSX_EXTENSIONS, XlsxExporter
 from gui.file_list_panel import FileListPanel
 from gui.highlight import legend_html, set_document_preview
+from gui.output_folder import export_anonymized_files, initial_output_dir
 from gui.restore_panel import RestorePanel
 from gui.settings_panel import SettingsPanel
+
+_SETTINGS_ORG = "DocAnon"
+_SETTINGS_APP = "DocAnon"
+_SETTINGS_OUTPUT_KEY = "output_dir"
+
+
+def _stored_output_dir() -> str:
+    value = QSettings(_SETTINGS_ORG, _SETTINGS_APP).value(_SETTINGS_OUTPUT_KEY, "")
+    return value if isinstance(value, str) else ""
 
 
 class ProcessWorker(QThread):
@@ -95,6 +105,19 @@ class MainWindow(QMainWindow):
         header.setAlignment(Qt.AlignmentFlag.AlignCenter)
         header.setStyleSheet("padding: 12px; color: #333;")
         layout.addWidget(header)
+
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(QLabel("Папка для обезличенных файлов:"))
+        self._output_dir = QLineEdit()
+        self._output_dir.setText(str(initial_output_dir(_stored_output_dir())))
+        self._output_dir.setPlaceholderText(r"Например, C:\Users\Имя\Documents\DocAnon")
+        self._output_dir.editingFinished.connect(self._store_output_dir)
+        folder_row.addWidget(self._output_dir, stretch=1)
+        self._btn_output_dir = QPushButton("Обзор…")
+        self._btn_output_dir.setFixedHeight(28)
+        self._btn_output_dir.clicked.connect(self._choose_output_dir)
+        folder_row.addWidget(self._btn_output_dir)
+        layout.addLayout(folder_row)
 
         tabs = QTabWidget()
 
@@ -232,16 +255,57 @@ class MainWindow(QMainWindow):
     def _current_config(self) -> AnonymizerConfig:
         return self._settings.build_config()
 
+    def _choose_output_dir(self) -> None:
+        start = self._output_dir.text().strip() or str(Path.home())
+        path = QFileDialog.getExistingDirectory(
+            self, "Папка для обезличенных файлов", start
+        )
+        if not path:
+            return
+        self._output_dir.setText(path)
+        self._store_output_dir()
+
+    def _store_output_dir(self) -> None:
+        text = self._output_dir.text().strip()
+        if text:
+            QSettings(_SETTINGS_ORG, _SETTINGS_APP).setValue(_SETTINGS_OUTPUT_KEY, text)
+
+    def _prepare_output_dir(self) -> Path | None:
+        raw = self._output_dir.text().strip()
+        if not raw:
+            QMessageBox.warning(
+                self, "Папка", "Выберите папку для обезличенных файлов"
+            )
+            return None
+        path = Path(raw)
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            QMessageBox.critical(self, "Папка", f"Не удалось создать папку:\n{exc}")
+            return None
+        self._store_output_dir()
+        return path
+
+    def _save_suggestion(self, filename: str) -> str:
+        folder = self._output_dir.text().strip()
+        if folder:
+            return str(Path(folder) / filename)
+        return filename
+
     def _open_file(self) -> None:
+        if self._prepare_output_dir() is None:
+            return
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Выберите документ",
             "",
-            "Все поддерживаемые (*.txt *.md *.csv *.docx *.xlsx *.xlsm *.pdf);;"
+            "Все поддерживаемые (*.txt *.md *.csv *.docx *.xlsx *.xlsm *.pdf "
+            "*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.gif);;"
             "Текстовые (*.txt *.md *.csv);;"
             "Word (*.docx);;"
             "Excel (*.xlsx *.xlsm);;"
-            "PDF (*.pdf)",
+            "PDF (*.pdf);;"
+            "Изображения (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.gif)",
         )
         if not path:
             return
@@ -284,8 +348,22 @@ class MainWindow(QMainWindow):
             f"Найдено сущностей: {result.total_entities} | "
             + " | ".join(stats_parts)
         )
+        output_dir = self._prepare_output_dir()
+        if output_dir is None:
+            self._status.setText(
+                f"Готово: {result.source_file} — {result.total_entities} сущностей. "
+                "Файл не сохранён: не выбрана папка"
+            )
+            return
+        try:
+            export_anonymized_files([result], result.mapping, output_dir)
+        except OSError as exc:
+            self._status.setText(f"Ошибка записи: {exc}")
+            QMessageBox.critical(self, "Ошибка", str(exc))
+            return
         self._status.setText(
-            f"Готово: {result.source_file} — {result.total_entities} сущностей"
+            f"Готово: {result.source_file} — {result.total_entities} сущностей. "
+            f"Сохранено: {output_dir}"
         )
 
     def _on_error(self, msg: str) -> None:
@@ -298,6 +376,8 @@ class MainWindow(QMainWindow):
         files = self._file_list.get_files()
         if not files:
             QMessageBox.warning(self, "Ошибка", "Добавьте файлы для обработки")
+            return
+        if self._prepare_output_dir() is None:
             return
 
         self._file_list.setEnabled(False)
@@ -327,29 +407,22 @@ class MainWindow(QMainWindow):
             f"{result.mapping.total_entities} уникальных сущностей"
         )
 
-        output_dir = Path("./output_batch")
-        output_dir.mkdir(exist_ok=True)
-        final_mapping = result.mapping.to_mapping_dict()
-        xlsx_exporter = XlsxExporter()
-        from exporters.docx_exporter import DocxExporter
-
-        docx_exporter = DocxExporter()
-        for doc in result.documents:
-            stem = Path(doc.source_file).stem
-            TxtExporter().export(doc, output_dir / f"{stem}_anonymized")
-            src = Path(doc.source_path) if doc.source_path else None
-            if src and src.suffix.lower() in XLSX_EXTENSIONS and src.exists():
-                xlsx_exporter.export_workbook(
-                    src,
-                    final_mapping,
-                    output_dir / f"{stem}_anonymized{src.suffix}",
-                )
-            if src and src.suffix.lower() == ".docx" and src.exists():
-                docx_exporter.export_from_source(
-                    src,
-                    final_mapping,
-                    output_dir / f"{stem}_anonymized.docx",
-                )
+        output_dir = self._prepare_output_dir()
+        if output_dir is None:
+            self._batch_status.setText(
+                self._batch_status.text() + " | Файлы не сохранены: не выбрана папка"
+            )
+            return
+        try:
+            export_anonymized_files(
+                result.documents,
+                result.mapping.to_mapping_dict(),
+                output_dir,
+            )
+        except OSError as exc:
+            self._batch_status.setText(f"Ошибка записи: {exc}")
+            QMessageBox.critical(self, "Ошибка", str(exc))
+            return
 
         self._batch_status.setText(
             self._batch_status.text() + f" | Результаты: {output_dir}"
@@ -366,7 +439,10 @@ class MainWindow(QMainWindow):
             return
 
         password, ok = QFileDialog.getSaveFileName(
-            self, "Сохранить mapping", "", "DocAnon Mapping (*.mapenc)"
+            self,
+            "Сохранить mapping",
+            self._save_suggestion("mapping.mapenc"),
+            "DocAnon Mapping (*.mapenc)",
         )
         if not password:
             return
@@ -398,8 +474,12 @@ class MainWindow(QMainWindow):
     def _save_txt(self) -> None:
         if not self._result:
             return
+        stem = Path(self._result.source_file).stem or "document"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить TXT", "", "Text (*.txt)"
+            self,
+            "Сохранить TXT",
+            self._save_suggestion(f"{stem}_anonymized.txt"),
+            "Text (*.txt)",
         )
         if path:
             TxtExporter().export(self._result, Path(path))
@@ -407,8 +487,12 @@ class MainWindow(QMainWindow):
     def _save_docx(self) -> None:
         if not self._result:
             return
+        stem = Path(self._result.source_file).stem or "document"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить DOCX", "", "Word (*.docx)"
+            self,
+            "Сохранить DOCX",
+            self._save_suggestion(f"{stem}_anonymized.docx"),
+            "Word (*.docx)",
         )
         if path:
             from exporters.docx_exporter import DocxExporter
@@ -421,7 +505,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Сохранить XLSX",
-            f"{src.stem}_anonymized{src.suffix}",
+            self._save_suggestion(f"{src.stem}_anonymized{src.suffix}"),
             "Excel (*.xlsx *.xlsm)",
         )
         if path:
@@ -434,17 +518,36 @@ class MainWindow(QMainWindow):
     def _save_json(self) -> None:
         if not self._result:
             return
+        stem = Path(self._result.source_file).stem or "document"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить отчёт", "", "JSON (*.json)"
+            self,
+            "Сохранить отчёт",
+            self._save_suggestion(f"{stem}_report.json"),
+            "JSON (*.json)",
         )
         if path:
             JsonExporter().export(self._result, Path(path))
 
 
+def _app_icon() -> QIcon:
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "docanon.png")
+    candidates.append(Path(__file__).resolve().parent.parent / "assets" / "docanon.png")
+    for path in candidates:
+        if path.is_file():
+            return QIcon(str(path))
+    return QIcon()
+
+
 def run_gui() -> None:
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    icon = _app_icon()
+    app.setWindowIcon(icon)
     window = MainWindow()
+    window.setWindowIcon(icon)
     window.show()
     sys.exit(app.exec())
 

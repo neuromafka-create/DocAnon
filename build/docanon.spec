@@ -10,6 +10,9 @@ ROOT = Path(SPECPATH).parent.resolve()
 
 datas = []
 binaries = []
+icon_png = ROOT / "assets" / "docanon.png"
+if icon_png.is_file():
+    datas.append((str(icon_png), "."))
 hiddenimports = [
     "core",
     "core.pipeline",
@@ -44,6 +47,10 @@ hiddenimports = [
     "openpyxl",
     "docx",
     "pdfplumber",
+    "rapidocr",
+    "onnxruntime",
+    "cv2",
+    "PIL",
     "cryptography",
     "PySide6",
 ]
@@ -86,6 +93,16 @@ try:
     hiddenimports += h
 except Exception:
     pass
+
+# RapidOCR: конфиги пакета и DLL onnxruntime. Веса eslav качаются в кэш при первом скане.
+for pkg in ("rapidocr", "onnxruntime"):
+    try:
+        d, b, h = collect_all(pkg)
+        datas += d
+        binaries += b
+        hiddenimports += h
+    except Exception:
+        pass
 
 # PySide6 plugins
 try:

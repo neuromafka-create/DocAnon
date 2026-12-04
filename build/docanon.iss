@@ -5,7 +5,7 @@
 ; iscc build\docanon.iss
 
 #define MyAppName "DocAnon"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "DocAnon"
 #define MyAppURL "https://github.com/"
 #define MyAppExeName "DocAnon.exe"
@@ -31,7 +31,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
-SetupIconFile=
+SetupIconFile=docanon.ico
 ; Large because of spaCy model (~500MB+)
 DiskSpanning=no
 InfoBeforeFile=
